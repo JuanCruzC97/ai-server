@@ -6,6 +6,7 @@
 > - Bitácora reproducible del servidor: `hardware/v2/server-v2-comandos-post-instalacion.md` (§21–§25, §29, §31).
 > - Modelo de cuentas, variantes y seguridad/backups: `cortex/docs/v2/working-methods/setup-notebook-y-servidor.md` y `cortex/docs/v2/analisis/infra-seguridad-y-backups.md`.
 > - Plan del experimento de estructuración de notas: `model-bench` rama `docs/llm-notes-struct-plan`.
+> - Gestión de secretos y API keys frente a agentes: [docs/secrets-management.md](secrets-management.md).
 
 ---
 
@@ -133,8 +134,8 @@ Todos los comandos ejecutados y sus resultados están registrados en `hardware/v
   - Consola de Tailscale actualizada con `jcc-home-server` (`100.78.185.81`), regla `:8120, 8130` exclusiva para `admin-inspiron` (`100.66.177.73`), y tests positivos/negativos en verde.
 
 ### Pendientes menores de higiene (Etapa 0)
-- [ ] En Orca (`jcc-home-server`): poner `externalWorktreeVisibility` en `show` para los 3 repos (o cambiar el default global del servidor, §24.8e) y, opcionalmente, agregar `local-ai/` como `--kind folder` y ocultar los clones `local` de la notebook.
-- [ ] En `jcc-agent`: borrar el respaldo temporal `~/results-backup-20261210` una vez conforme.
+- [x] En Orca (`jcc-home-server`): poner `externalWorktreeVisibility` en `show` para los 3 repos y agregar `local-ai/` como `--kind folder` *(completado el 2026-12-10; ocultar clones `local` de la notebook queda opcional desde la notebook)*.
+- [x] En `jcc-agent`: borrar el respaldo temporal `~/results-backup-20261210` una vez conforme *(verificado idéntico con `diff -rq` y eliminado el 2026-12-10)*.
 - [ ] En `nccp-tools`: reflejar el diff de la política de Tailscale en `packages/interfaces/webapp/deploy/tailscale-acl.jsonc`.
 - [ ] Nota futura: si se agrega un firewall de salida LAN para `jcc-local-ai`, sumar `"dns": ["1.1.1.1", "1.0.0.1"]` a `~jcc-local-ai/.config/docker/daemon.json`.
 
