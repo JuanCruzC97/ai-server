@@ -1,1 +1,33 @@
 # ai-server
+
+Infraestructura declarativa de serving del ecosistema `local-ai` en `jcc-home-server` (RTX 3060 12 GB), operada bajo la cuenta dedicada `jcc-local-ai` y consumida desde la notebook vía Tailscale.
+
+## Componentes
+
+- **[llama-swap/config.yaml](llama-swap/config.yaml):** gateway HTTP en `100.78.185.81:8120` con `apiKeys`, gestión de grupos de VRAM (`voice-pipeline` y `heavy-exclusive`) y contenedores efímeros sobre Docker rootless.
+- **[compose.yaml](compose.yaml):** Open WebUI en `100.78.185.81:8130` preconfigurado contra `:8120` (chat + STT).
+- **[systemd/llama-swap.service](systemd/llama-swap.service):** unidad `systemd --user` para `jcc-local-ai` con pre-check de la interfaz `tailscale0`.
+- **[models-registry.yaml](models-registry.yaml) + [scripts/models.py](scripts/models.py):** inventario declarativo append-only de pesos y CLI con verificación `sha256` (`status`, `pull`, `promote-local`, `prune`).
+- **[docs/plan.md](docs/plan.md):** plan maestro del ecosistema `local-ai`.
+- **[docs/deploy-section-32.md](docs/deploy-section-32.md):** guía reproducible de despliegue y verificación end-to-end (§32).
+- **[docs/secrets-management.md](docs/secrets-management.md):** análisis y arquitectura recomendada de gestión de secretos y API keys frente a agentes en `jcc-home-server`.
+
+## Uso rápido
+
+### Desarrollo (`jcc-agent`)
+```bash
+uv sync --group dev
+just test
+just lint
+just fmt-check
+```
+
+### Operación (`jcc-local-ai`)
+```bash
+just models-status --verify
+just models-pull qwen3-4b-q4-k-m
+just validate
+just up
+just status
+just unload   # vacía VRAM antes de correr benchmarks en model-bench
+```

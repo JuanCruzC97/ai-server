@@ -1,0 +1,51 @@
+# Inventario declarativo append-only de pesos de modelos para ai-server.
+# Reglas:
+# - Nunca borrar entradas al hacer `models-prune`: el archivo se borra de disco,
+#   pero la metadata queda en git para poder re-descargarlo exactamente igual.
+# - `revision` y `sha256` son obligatorios para garantizar reproducibilidad y
+#   validar integridad tanto en `pull` (Hugging Face) como en `promote-local` (staging).
+
+models:
+  whisper-large-v3-turbo:
+    kind: whisper
+    repo: ggerganov/whisper.cpp
+    filename: ggml-large-v3-turbo.bin
+    revision: 5359861c739e955e79d9a303bcbc70fb988958b1
+    relpath: whisper/ggml-large-v3-turbo.bin
+    sha256: 1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69
+    size_mb: 1625
+    added_at: "2026-12-10"
+    notes: "Ganador ASR trade-off inicial en asr-notes-es@1.1.0 (slot stt-fast)"
+
+  whisper-large-v3:
+    kind: whisper
+    repo: ggerganov/whisper.cpp
+    filename: ggml-large-v3.bin
+    revision: 5359861c739e955e79d9a303bcbc70fb988958b1
+    relpath: whisper/ggml-large-v3.bin
+    sha256: 64d182b440b98d5203c4f9bd541544d84c605196c4f7b845dfa11fb23594d1e2
+    size_mb: 3095
+    added_at: "2026-12-10"
+    notes: "Modelo ASR de máxima precisión para batch (slot stt-quality)"
+
+  silero-vad-v5.1.2:
+    kind: whisper
+    repo: ggml-org/whisper-vad
+    filename: ggml-silero-v5.1.2.bin
+    revision: 9ffd54a1e1ee413ddf265af9913beaf518d1639b
+    relpath: whisper/ggml-silero-v5.1.2.bin
+    sha256: 29940d98d42b91fbd05ce489f3ecf7c72f0a42f027e4875919a28fb4c04ea2cf
+    size_mb: 1
+    added_at: "2026-12-10"
+    notes: "Filtro VAD Silero v5.1.2 compartido por stt-fast y stt-quality"
+
+  qwen3-4b-q4-k-m:
+    kind: gguf
+    repo: Qwen/Qwen3-4B-GGUF
+    filename: Qwen3-4B-Q4_K_M.gguf
+    revision: bc640142c66e1fdd12af0bd68f40445458f3869b
+    relpath: gguf/Qwen3-4B-Q4_K_M.gguf
+    sha256: 7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5
+    size_mb: 2497
+    added_at: "2026-12-10"
+    notes: "Modelo LLM provisorio para Fase 1 (slot llm-notes) hasta cerrar llm-notes-struct-v0 en Fase 3"

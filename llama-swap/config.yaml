@@ -1,0 +1,144 @@
+# Configuración de llama-swap (v280) para ai-server en jcc-home-server (RTX 3060 12 GB).
+# Escucha exclusivamente en 100.78.185.81:8120 (definido en systemd/llama-swap.service).
+#
+# Validación sin iniciar el servidor:
+#   LLAMA_SWAP_API_KEY=dummy llama-swap -config llama-swap/config.yaml -validate
+
+healthCheckTimeout: 180
+logLevel: info
+logToStdout: "proxy,http"
+startPort: 10001
+globalTTL: 600
+unloadTimeout: 15
+maxRequestBodyMB: 250
+
+apiKeys:
+  - "${env.LLAMA_SWAP_API_KEY}"
+
+macros:
+  whisper-image: "ghcr.io/ggml-org/whisper.cpp:main-cuda-231638a0717b7822784297e5980965ffcec05810"
+  llama-image: "ghcr.io/ggml-org/llama.cpp:server-cuda@sha256:9dcc280118c4cf888cf9cdcf9c6ddfbcab19ef53593d5da451ee5f83c3b2437a"
+  models-mount: "/var/lib/ai-models/promoted:/data:ro"
+  vad-flags: "--vad -vm /data/whisper/ggml-silero-v5.1.2.bin"
+
+models:
+  # --- Grupo voice-pipeline (conviven en ~6 GB de VRAM) ---
+  stt-fast:
+    name: "Whisper Large v3 Turbo + VAD"
+    description: "ASR rápido (trade-off inicial asr-notes-es@1.1.0) con Silero VAD v5.1.2"
+    proxy: "http://127.0.0.1:${PORT}"
+    checkEndpoint: "/health"
+    ttl: 600
+    cmd: |
+      docker run --init --rm --gpus all
+      --name ls-${MODEL_ID}
+      -p 127.0.0.1:${PORT}:8080
+      -v ${models-mount}
+      --entrypoint whisper-server
+      ${whisper-image}
+      --host 0.0.0.0
+      --port 8080
+      --convert
+      --inference-path /v1/audio/transcriptions
+      -m /data/whisper/ggml-large-v3-turbo.bin
+      ${vad-flags}
+    cmdStop: "docker stop -t 10 ls-${MODEL_ID}"
+    capabilities:
+      in:
+        - audio
+      out:
+        - text
+      disableAuto: true
+
+  llm-notes:
+    name: "Qwen3 4B (Q4_K_M · provisorio Fase 1)"
+    description: "LLM rápido para notas y chat ligero hasta cerrar llm-notes-struct-v0 en Fase 3"
+    proxy: "http://127.0.0.1:${PORT}"
+    checkEndpoint: "/health"
+    disableKeepAlives: true
+    ttl: 600
+    cmd: |
+      docker run --init --rm --gpus all
+      --name ls-${MODEL_ID}
+      -p 127.0.0.1:${PORT}:8080
+      -v ${models-mount}
+      ${llama-image}
+      --host 0.0.0.0
+      --port 8080
+      --model /data/gguf/Qwen3-4B-Q4_K_M.gguf
+      --alias llm-notes
+      --n-gpu-layers 99
+      --ctx-size 8192
+      --flash-attn on
+    cmdStop: "docker stop -t 10 ls-${MODEL_ID}"
+
+  # --- Grupo heavy-exclusive (descarga voice-pipeline al activarse) ---
+  stt-quality:
+    name: "Whisper Large v3 + VAD"
+    description: "ASR de máxima precisión para batch con Silero VAD v5.1.2"
+    proxy: "http://127.0.0.1:${PORT}"
+    checkEndpoint: "/health"
+    ttl: 600
+    cmd: |
+      docker run --init --rm --gpus all
+      --name ls-${MODEL_ID}
+      -p 127.0.0.1:${PORT}:8080
+      -v ${models-mount}
+      --entrypoint whisper-server
+      ${whisper-image}
+      --host 0.0.0.0
+      --port 8080
+      --convert
+      --inference-path /v1/audio/transcriptions
+      -m /data/whisper/ggml-large-v3.bin
+      ${vad-flags}
+    cmdStop: "docker stop -t 10 ls-${MODEL_ID}"
+    capabilities:
+      in:
+        - audio
+      out:
+        - text
+      disableAuto: true
+
+  # Plantilla para sumar un modelo pesado en heavy-exclusive (Fase 3 / Fase 5):
+  # llm-agentic:
+  #   name: "LLM Agentic (heavy)"
+  #   proxy: "http://127.0.0.1:${PORT}"
+  #   checkEndpoint: "/health"
+  #   disableKeepAlives: true
+  #   ttl: 600
+  #   cmd: |
+  #     docker run --init --rm --gpus all
+  #     --name ls-${MODEL_ID}
+  #     -p 127.0.0.1:${PORT}:8080
+  #     -v ${models-mount}
+  #     ${llama-image}
+  #     --host 0.0.0.0
+  #     --port 8080
+  #     --model /data/gguf/<modelo-pesado>.gguf
+  #     --alias llm-agentic
+  #     --n-gpu-layers 99
+  #     --ctx-size 32768
+  #     --flash-attn on
+  #   cmdStop: "docker stop -t 10 ls-${MODEL_ID}"
+
+routing:
+  router:
+    use: group
+    settings:
+      groups:
+        # Conviven en VRAM (swap: false), pero descargan heavy-exclusive al volver (exclusive: true).
+        voice-pipeline:
+          swap: false
+          exclusive: true
+          members:
+            - "stt-fast"
+            - "llm-notes"
+
+        # Solo corre un miembro por vez (swap: true) y descarga voice-pipeline (exclusive: true).
+        heavy-exclusive:
+          swap: true
+          exclusive: true
+          members:
+            - "stt-quality"
+            # - "llm-agentic"
