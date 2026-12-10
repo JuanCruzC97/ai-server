@@ -7,16 +7,26 @@ llama_swap_url := env("LLAMA_SWAP_URL", "http://100.78.185.81:8120")
 # Parámetros de desarrollo en jcc-agent (loopback puro, sin .env real)
 dev_listen := env("DEV_LLAMA_SWAP_LISTEN", "127.0.0.1:18120")
 dev_start_port := env("DEV_START_PORT", "20001")
-dev_models_dir := env("DEV_MODELS_DIR", "")
+# En Docker rootless de jcc-agent, staging/ (dueño jcc-agent) es legible dentro del contenedor;
+# promoted/ (2750, dueño jcc-local-ai) no mapea grupos suplementarios en userns.
+dev_models_dir := env("DEV_MODELS_DIR", "/var/lib/ai-models/staging")
 dev_api_key := env("DEV_LLAMA_SWAP_API_KEY", "dev-only-not-secret")
 dev_webui_secret := env("DEV_WEBUI_SECRET_KEY", "dev-only-not-secret")
-dev_config_tmp := env("XDG_RUNTIME_DIR", "/tmp") / "ai-server-llama-swap-dev.yaml"
+dev_runtime_dir := env("XDG_RUNTIME_DIR", "/tmp") / "ai-server-dev"
+dev_config_tmp := dev_runtime_dir / "llama-swap-dev.yaml"
+dev_bridge_sock := dev_runtime_dir / "llama-swap-dev.sock"
 
 # Muestra recetas disponibles
 default:
     @just --list
 
 # --- Runtime de producción (ejecutar como jcc-local-ai) ---
+
+# Pre-descarga las imágenes Docker pineadas (whisper.cpp, llama.cpp y Open WebUI)
+# para evitar timeouts en el primer request de llama-swap.
+pull-images:
+    @uv run python -c 'import yaml; cfg = yaml.safe_load(open("llama-swap/config.yaml")); m = cfg["macros"]; print(m["whisper-image"]); print(m["llama-image"])' | xargs -r -n1 docker pull
+    @uv run python -c 'import yaml; cfg = yaml.safe_load(open("compose.yaml")); print(cfg["services"]["open-webui"]["image"])' | xargs -r -n1 docker pull
 
 # Levanta llama-swap (systemd --user) y Open WebUI (Docker rootless)
 up:
@@ -86,32 +96,45 @@ models-prune id:
 
 # --- Modo desarrollo en jcc-agent (loopback 127.0.0.1:18120 / :18130) ---
 
-# Renderiza config dev temporal (startPort=20001; respeta DEV_MODELS_DIR si se define)
+# Renderiza config dev temporal (startPort=20001; monta DEV_MODELS_DIR, default staging/)
 _dev-render-config:
-    @if [ -n "{{dev_models_dir}}" ]; then \
-        uv run python scripts/dev_config.py --output "{{dev_config_tmp}}" --start-port "{{dev_start_port}}" --models-dir "{{dev_models_dir}}"; \
-    else \
-        uv run python scripts/dev_config.py --output "{{dev_config_tmp}}" --start-port "{{dev_start_port}}"; \
-    fi
+    @mkdir -p "{{dev_runtime_dir}}"
+    @uv run python scripts/dev_config.py \
+        --output "{{dev_config_tmp}}" \
+        --start-port "{{dev_start_port}}" \
+        --models-dir "{{dev_models_dir}}"
 
 # Valida la configuración dev sin iniciar llama-swap
 dev-validate: _dev-render-config
     LLAMA_SWAP_API_KEY="{{dev_api_key}}" "{{llama_swap_bin}}" -config "{{dev_config_tmp}}" -validate
 
-# Ejecuta llama-swap en primer plano en 127.0.0.1:18120 (recordá correr `just unload` en jcc-local-ai antes)
+# Ejecuta llama-swap + puente Unix en primer plano en 127.0.0.1:18120 (liberar VRAM en jcc-local-ai antes)
 dev-swap: _dev-render-config
-    @echo "Iniciando llama-swap dev en http://{{dev_listen}} (key dummy: {{dev_api_key}})"
-    @echo "Tip: asegurate de tener la VRAM libre (`just unload` en jcc-local-ai)."
+    @echo 'Iniciando llama-swap dev en http://{{dev_listen}} (key dummy: {{dev_api_key}})'
+    @echo 'Modelos montados desde: {{dev_models_dir}}'
+    @echo 'Tip: asegurate de tener la VRAM libre (just unload en jcc-local-ai).'
+    @target_host="${DEV_LLAMA_SWAP_LISTEN:-127.0.0.1:18120}"; \
+    host_part="${target_host%:*}"; \
+    port_part="${target_host##*:}"; \
+    uv run python scripts/dev_unix_bridge.py \
+        --socket "{{dev_bridge_sock}}" \
+        --target-host "${host_part}" \
+        --target-port "${port_part}" & \
+    bridge_pid=$!; \
+    trap 'kill "${bridge_pid}" 2>/dev/null || true; rm -f "{{dev_bridge_sock}}"' EXIT INT TERM; \
     LLAMA_SWAP_API_KEY="{{dev_api_key}}" "{{llama_swap_bin}}" -config "{{dev_config_tmp}}" -listen "{{dev_listen}}"
 
-# Levanta Open WebUI dev en 127.0.0.1:18130 apuntando a llama-swap dev (:18120)
+# Levanta Open WebUI dev (127.0.0.1:18130) + sidecar puente hacia llama-swap dev (:18120)
 dev-webui-up:
-    LLAMA_SWAP_API_KEY="{{dev_api_key}}" WEBUI_SECRET_KEY="{{dev_webui_secret}}" ENABLE_SIGNUP=true \
+    @mkdir -p "{{dev_runtime_dir}}"
+    DEV_BRIDGE_DIR="{{dev_runtime_dir}}" LLAMA_SWAP_API_KEY="{{dev_api_key}}" \
+        WEBUI_SECRET_KEY="{{dev_webui_secret}}" ENABLE_SIGNUP=true \
         docker compose -f compose.yaml -f compose.dev.yaml up -d
 
-# Detiene Open WebUI dev
+# Detiene Open WebUI dev y el sidecar puente
 dev-webui-down:
-    LLAMA_SWAP_API_KEY="{{dev_api_key}}" WEBUI_SECRET_KEY="{{dev_webui_secret}}" ENABLE_SIGNUP=true \
+    DEV_BRIDGE_DIR="{{dev_runtime_dir}}" LLAMA_SWAP_API_KEY="{{dev_api_key}}" \
+        WEBUI_SECRET_KEY="{{dev_webui_secret}}" ENABLE_SIGNUP=true \
         docker compose -f compose.yaml -f compose.dev.yaml down
 
 # Descarga modelos de la GPU en la instancia llama-swap dev (:18120)
@@ -124,7 +147,8 @@ dev-status:
     @curl -fsS -H "Authorization: Bearer {{dev_api_key}}" "http://{{dev_listen}}/running" && echo "" || echo "(no corriendo en {{dev_listen}})"
     @echo ""
     @echo "=== Open WebUI dev ==="
-    LLAMA_SWAP_API_KEY="{{dev_api_key}}" WEBUI_SECRET_KEY="{{dev_webui_secret}}" ENABLE_SIGNUP=true \
+    DEV_BRIDGE_DIR="{{dev_runtime_dir}}" LLAMA_SWAP_API_KEY="{{dev_api_key}}" \
+        WEBUI_SECRET_KEY="{{dev_webui_secret}}" ENABLE_SIGNUP=true \
         docker compose -f compose.yaml -f compose.dev.yaml ps || true
 
 # --- Desarrollo y CI (jcc-agent) ---

@@ -67,6 +67,15 @@ just models-pull qwen3-4b-q4-k-m
 just models-status --verify
 ```
 
+## §32.5b Pre-descargar imágenes Docker pineadas (recomendado antes del primer request)
+
+Las imágenes CUDA de `whisper.cpp` (~6 GB) y `llama.cpp` (~2,5 GB) tardan varios minutos en la descarga inicial y excederían el `healthCheckTimeout: 180` si `llama-swap` las baja durante el primer request. Pre-descargarlas antes de levantar el servicio:
+
+```bash
+# Como jcc-local-ai en ~/ai-server
+just pull-images
+```
+
 ## §32.6 Instalar y habilitar el servicio `systemd --user` de `llama-swap`
 
 ```bash
