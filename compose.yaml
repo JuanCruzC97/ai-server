@@ -1,0 +1,31 @@
+services:
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:v0.14.0@sha256:91698f9fdb11b70a07db780f95a1d4dd06ffdfa36a0830424bb0ff4312e12c10
+    container_name: ai-open-webui
+    restart: unless-stopped
+    ports:
+      - "100.78.185.81:8130:8080"
+    environment:
+      WEBUI_AUTH: "true"
+      ENABLE_SIGNUP: "${ENABLE_SIGNUP:-false}"
+      WEBUI_SECRET_KEY: "${WEBUI_SECRET_KEY:?WEBUI_SECRET_KEY debe definirse en .env}"
+      ENABLE_OLLAMA_API: "false"
+      OPENAI_API_BASE_URL: "http://100.78.185.81:8120/v1"
+      OPENAI_API_KEY: "${LLAMA_SWAP_API_KEY:?LLAMA_SWAP_API_KEY debe definirse en .env}"
+      AUDIO_STT_ENGINE: "openai"
+      AUDIO_STT_OPENAI_API_BASE_URL: "http://100.78.185.81:8120/v1"
+      AUDIO_STT_OPENAI_API_KEY: "${LLAMA_SWAP_API_KEY}"
+      AUDIO_STT_MODEL: "stt-fast"
+      DEFAULT_MODELS: "llm-notes"
+    volumes:
+      - ai-open-webui:/app/backend/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 45s
+
+volumes:
+  ai-open-webui:
+    name: ai-open-webui
