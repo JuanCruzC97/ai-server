@@ -20,6 +20,15 @@ uv sync --group dev
 just test
 just lint
 just fmt-check
+
+# Modo desarrollo local (127.0.0.1:18120 y :18130, sin .env real;
+# recordar correr `just unload` en jcc-local-ai antes para liberar la GPU):
+just dev-validate
+just dev-swap        # en primer plano (Ctrl+C para detener)
+just dev-webui-up    # Open WebUI dev en 127.0.0.1:18130
+just dev-webui-down
+# Desde la notebook (opcional, sin tocar firewall ni Tailscale ACL):
+# ssh -L 18120:127.0.0.1:18120 -L 18130:127.0.0.1:18130 jcc-agent@jcc-home-server
 ```
 
 ### Operación (`jcc-local-ai`)

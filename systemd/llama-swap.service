@@ -10,7 +10,7 @@ EnvironmentFile=%h/.config/ai-server/.env
 Environment=DOCKER_HOST=unix:///run/user/%U/docker.sock
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 ExecStartPre=/bin/sh -c 'for i in $(seq 1 30); do ip -4 addr show dev tailscale0 2>/dev/null | grep -q "100\\.78\\.185\\.81/" && exit 0; sleep 1; done; echo "tailscale0 100.78.185.81 no disponible tras 30s" >&2; exit 1'
-ExecStart=%h/.local/bin/llama-swap -config %h/ai-server/llama-swap/config.yaml -listen 100.78.185.81:8120
+ExecStart=/usr/local/bin/llama-swap -config %h/ai-server/llama-swap/config.yaml -listen 100.78.185.81:8120
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=30
