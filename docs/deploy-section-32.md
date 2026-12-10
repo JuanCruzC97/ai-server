@@ -6,18 +6,20 @@ Todos los pasos de despliegue se ejecutan tras el **review y merge humano** del 
 
 ---
 
-## §32.1 Instalar binario pineado de `llama-swap` (`v280`)
+## §32.1 Instalar binario pineado de `llama-swap` (`v280`) en `/usr/local/bin`
+
+Se instala como `jcc` (`root:root`, `0755`) para que exista una **única copia compartida e inmutable** utilizable tanto por `jcc-local-ai` (producción) como por `jcc-agent` (modo desarrollo).
 
 ```bash
-# Como jcc-local-ai
-mkdir -p ~/.local/bin /tmp/llama-swap-install
+# Como jcc (con sudo)
+mkdir -p /tmp/llama-swap-install
 cd /tmp/llama-swap-install
 curl -fsSLO https://github.com/mostlygeek/llama-swap/releases/download/v280/llama-swap_280_linux_amd64.tar.gz
 echo "6aa9d1b4bd0d650bf766aaf80ec8c1b8a96f334b7463ab71828ddd5207b7c9b8  llama-swap_280_linux_amd64.tar.gz" | sha256sum -c -
 tar -xzf llama-swap_280_linux_amd64.tar.gz llama-swap
-install -m 0755 llama-swap ~/.local/bin/llama-swap
+sudo install -o root -g root -m 0755 llama-swap /usr/local/bin/llama-swap
 rm -rf /tmp/llama-swap-install
-~/.local/bin/llama-swap -version
+/usr/local/bin/llama-swap -version
 ```
 
 ## §32.2 Instalar `just` (si no está en el PATH de `jcc-local-ai`)

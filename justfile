@@ -1,13 +1,22 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
 env_file := env("AI_SERVER_ENV_FILE", home_directory() / ".config/ai-server/.env")
+llama_swap_bin := env("LLAMA_SWAP_BIN", "/usr/local/bin/llama-swap")
 llama_swap_url := env("LLAMA_SWAP_URL", "http://100.78.185.81:8120")
+
+# Parámetros de desarrollo en jcc-agent (loopback puro, sin .env real)
+dev_listen := env("DEV_LLAMA_SWAP_LISTEN", "127.0.0.1:18120")
+dev_start_port := env("DEV_START_PORT", "20001")
+dev_models_dir := env("DEV_MODELS_DIR", "")
+dev_api_key := env("DEV_LLAMA_SWAP_API_KEY", "dev-only-not-secret")
+dev_webui_secret := env("DEV_WEBUI_SECRET_KEY", "dev-only-not-secret")
+dev_config_tmp := env("XDG_RUNTIME_DIR", "/tmp") / "ai-server-llama-swap-dev.yaml"
 
 # Muestra recetas disponibles
 default:
     @just --list
 
-# --- Runtime (ejecutar como jcc-local-ai) ---
+# --- Runtime de producción (ejecutar como jcc-local-ai) ---
 
 # Levanta llama-swap (systemd --user) y Open WebUI (Docker rootless)
 up:
@@ -27,7 +36,7 @@ restart:
 # Valida llama-swap/config.yaml sin iniciar el servidor
 validate:
     @set -a && source "{{env_file}}" && set +a && \
-        "${HOME}/.local/bin/llama-swap" -config llama-swap/config.yaml -validate
+        "{{llama_swap_bin}}" -config llama-swap/config.yaml -validate
 
 # Estado de llama-swap, Open WebUI, modelos cargados y disco
 status:
@@ -52,7 +61,7 @@ logs lines="50":
     @echo "=== Open WebUI ==="
     docker compose --env-file "{{env_file}}" logs --tail={{lines}}
 
-# Descarga todos los modelos activos de la GPU (ej. antes de correr model-bench)
+# Descarga todos los modelos activos de la GPU (ej. antes de correr model-bench o dev)
 unload:
     @set -a && source "{{env_file}}" && set +a && \
         curl -fsS -X POST -H "Authorization: Bearer ${LLAMA_SWAP_API_KEY}" "{{llama_swap_url}}/api/models/unload" && echo ""
@@ -74,6 +83,49 @@ models-promote-local id *args:
 # Elimina un modelo de disco si ningún slot activo de llama-swap lo referencia
 models-prune id:
     uv run python scripts/models.py prune {{id}}
+
+# --- Modo desarrollo en jcc-agent (loopback 127.0.0.1:18120 / :18130) ---
+
+# Renderiza config dev temporal (startPort=20001; respeta DEV_MODELS_DIR si se define)
+_dev-render-config:
+    @if [ -n "{{dev_models_dir}}" ]; then \
+        uv run python scripts/dev_config.py --output "{{dev_config_tmp}}" --start-port "{{dev_start_port}}" --models-dir "{{dev_models_dir}}"; \
+    else \
+        uv run python scripts/dev_config.py --output "{{dev_config_tmp}}" --start-port "{{dev_start_port}}"; \
+    fi
+
+# Valida la configuración dev sin iniciar llama-swap
+dev-validate: _dev-render-config
+    LLAMA_SWAP_API_KEY="{{dev_api_key}}" "{{llama_swap_bin}}" -config "{{dev_config_tmp}}" -validate
+
+# Ejecuta llama-swap en primer plano en 127.0.0.1:18120 (recordá correr `just unload` en jcc-local-ai antes)
+dev-swap: _dev-render-config
+    @echo "Iniciando llama-swap dev en http://{{dev_listen}} (key dummy: {{dev_api_key}})"
+    @echo "Tip: asegurate de tener la VRAM libre (`just unload` en jcc-local-ai)."
+    LLAMA_SWAP_API_KEY="{{dev_api_key}}" "{{llama_swap_bin}}" -config "{{dev_config_tmp}}" -listen "{{dev_listen}}"
+
+# Levanta Open WebUI dev en 127.0.0.1:18130 apuntando a llama-swap dev (:18120)
+dev-webui-up:
+    LLAMA_SWAP_API_KEY="{{dev_api_key}}" WEBUI_SECRET_KEY="{{dev_webui_secret}}" ENABLE_SIGNUP=true \
+        docker compose -f compose.yaml -f compose.dev.yaml up -d
+
+# Detiene Open WebUI dev
+dev-webui-down:
+    LLAMA_SWAP_API_KEY="{{dev_api_key}}" WEBUI_SECRET_KEY="{{dev_webui_secret}}" ENABLE_SIGNUP=true \
+        docker compose -f compose.yaml -f compose.dev.yaml down
+
+# Descarga modelos de la GPU en la instancia llama-swap dev (:18120)
+dev-unload:
+    curl -fsS -X POST -H "Authorization: Bearer {{dev_api_key}}" "http://{{dev_listen}}/api/models/unload" && echo ""
+
+# Estado de llama-swap dev y Open WebUI dev
+dev-status:
+    @echo "=== llama-swap dev (/running) ==="
+    @curl -fsS -H "Authorization: Bearer {{dev_api_key}}" "http://{{dev_listen}}/running" && echo "" || echo "(no corriendo en {{dev_listen}})"
+    @echo ""
+    @echo "=== Open WebUI dev ==="
+    LLAMA_SWAP_API_KEY="{{dev_api_key}}" WEBUI_SECRET_KEY="{{dev_webui_secret}}" ENABLE_SIGNUP=true \
+        docker compose -f compose.yaml -f compose.dev.yaml ps || true
 
 # --- Desarrollo y CI (jcc-agent) ---
 

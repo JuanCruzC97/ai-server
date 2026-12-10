@@ -1,0 +1,21 @@
+# Override de Docker Compose para desarrollo en jcc-agent (127.0.0.1:18130).
+# Uso vía `just dev-webui-up` / `just dev-webui-down` (no requiere .env real).
+
+services:
+  open-webui:
+    container_name: ai-open-webui-dev
+    restart: "no"
+    ports: !override
+      - "127.0.0.1:18130:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      ENABLE_SIGNUP: "true"
+      OPENAI_API_BASE_URL: "http://host.docker.internal:18120/v1"
+      AUDIO_STT_OPENAI_API_BASE_URL: "http://host.docker.internal:18120/v1"
+    volumes: !override
+      - ai-open-webui-dev:/app/backend/data
+
+volumes:
+  ai-open-webui-dev:
+    name: ai-open-webui-dev
