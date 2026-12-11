@@ -22,10 +22,12 @@ just lint
 just fmt-check
 
 # Modo desarrollo local (127.0.0.1:18120 y :18130, sin .env real;
+# monta /var/lib/ai-models/staging por defecto por userns de Docker rootless;
 # recordar correr `just unload` en jcc-local-ai antes para liberar la GPU):
+just pull-images     # solo la primera vez
 just dev-validate
-just dev-swap        # en primer plano (Ctrl+C para detener)
-just dev-webui-up    # Open WebUI dev en 127.0.0.1:18130
+just dev-swap        # llama-swap + puente Unix en primer plano (Ctrl+C para detener)
+just dev-webui-up    # Open WebUI dev (127.0.0.1:18130) + sidecar llama-swap-bridge
 just dev-webui-down
 # Desde la notebook (opcional, sin tocar firewall ni Tailscale ACL):
 # ssh -L 18120:127.0.0.1:18120 -L 18130:127.0.0.1:18130 jcc-agent@jcc-home-server
