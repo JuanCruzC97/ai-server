@@ -54,6 +54,7 @@ async def _handle_client(
 
 async def run_bridge(socket_path: Path, target_host: str, target_port: int) -> None:
     socket_path.parent.mkdir(parents=True, exist_ok=True)
+    os.chmod(socket_path.parent, 0o700)
     if socket_path.exists():
         socket_path.unlink()
 

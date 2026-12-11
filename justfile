@@ -99,6 +99,7 @@ models-prune id:
 # Renderiza config dev temporal (startPort=20001; monta DEV_MODELS_DIR, default staging/)
 _dev-render-config:
     @mkdir -p "{{dev_runtime_dir}}"
+    @chmod 0700 "{{dev_runtime_dir}}"
     @uv run python scripts/dev_config.py \
         --output "{{dev_config_tmp}}" \
         --start-port "{{dev_start_port}}" \
@@ -127,6 +128,7 @@ dev-swap: _dev-render-config
 # Levanta Open WebUI dev (127.0.0.1:18130) + sidecar puente hacia llama-swap dev (:18120)
 dev-webui-up:
     @mkdir -p "{{dev_runtime_dir}}"
+    @chmod 0700 "{{dev_runtime_dir}}"
     DEV_BRIDGE_DIR="{{dev_runtime_dir}}" LLAMA_SWAP_API_KEY="{{dev_api_key}}" \
         WEBUI_SECRET_KEY="{{dev_webui_secret}}" ENABLE_SIGNUP=true \
         docker compose -f compose.yaml -f compose.dev.yaml up -d

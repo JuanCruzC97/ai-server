@@ -22,7 +22,8 @@ def test_unix_bridge_forwards_to_tcp_and_cleans_up_socket(tmp_path: Path) -> Non
     async def scenario() -> None:
         tcp_server = await asyncio.start_server(_echo_tcp, "127.0.0.1", 0)
         port = tcp_server.sockets[0].getsockname()[1]
-        sock_path = tmp_path / "bridge.sock"
+        sock_dir = tmp_path / "private-runtime"
+        sock_path = sock_dir / "bridge.sock"
 
         bridge_task = asyncio.create_task(run_bridge(sock_path, "127.0.0.1", port))
         try:
@@ -31,6 +32,7 @@ def test_unix_bridge_forwards_to_tcp_and_cleans_up_socket(tmp_path: Path) -> Non
                     break
                 await asyncio.sleep(0.02)
             assert sock_path.exists()
+            assert stat.S_IMODE(sock_dir.stat().st_mode) == 0o700
             assert stat.S_IMODE(sock_path.stat().st_mode) == 0o666
 
             reader, writer = await asyncio.open_unix_connection(str(sock_path))
